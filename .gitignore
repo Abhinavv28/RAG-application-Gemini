@@ -1,28 +1,34 @@
 
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
 
+# Python virtual environments
 .venv/
 venv/
 env/
 
+# Python cache
 __pycache__/
 *.py[cod]
-
-.streamlit/secrets.toml
-.vscode/
-.idea/
-
-*.log
-.DS_Store
-Thumbs.db
 
 # PDF documents
 *.pdf
 
-.env
+# Temporary test files
 test_pdf_index.py
-*.pdf
-.venv/
-__pycache__/
+
+# Streamlit secrets
+.streamlit/secrets.toml
+
+# IDE configuration
+.vscode/
+.idea/
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
+
+.venv_test/
