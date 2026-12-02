@@ -21,7 +21,10 @@ st.set_page_config(page_title="DocuMind", page_icon="📚", layout="wide")
 
 load_dotenv()
 
-API_KEY = os.getenv("GOOGLE_API_KEY")
+try:
+    API_KEY = st.secrets["GOOGLE_API_KEY"]
+except Exception:
+    API_KEY = os.getenv("GOOGLE_API_KEY")
 CHAT_MODEL = "gemini-3.5-flash-lite"
 
 
