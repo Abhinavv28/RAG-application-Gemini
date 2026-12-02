@@ -1,4 +1,3 @@
-
 import sys
 from pathlib import Path
 
@@ -7,7 +6,7 @@ import pytest
 # Make application imports work from the repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app import split_text
+from utils import split_text
 
 def test_split_text_returns_chunks():
     text = "This is a sample document. " * 100

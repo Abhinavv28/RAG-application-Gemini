@@ -8,20 +8,16 @@ import numpy as np
 import PyPDF2
 
 from dotenv import load_dotenv
-from langchain.text_splitter import RecursiveCharacterTextSplitter
+from utils import split_text
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from google import genai
-
 
 # ==========================================================
 # 1. PAGE CONFIGURATION
 # ==========================================================
 
-st.set_page_config(
-    page_title="DocuMind",
-    page_icon="📚",
-    layout="wide"
-)
+st.set_page_config(page_title="DocuMind", page_icon="📚", layout="wide")
 
 load_dotenv()
 
@@ -62,8 +58,7 @@ st.markdown(
 
 if not API_KEY:
     st.error(
-        "Google API key not found. Please add GOOGLE_API_KEY "
-        "to your .env file."
+        "Google API key not found. Please add GOOGLE_API_KEY " "to your .env file."
     )
     st.stop()
 
@@ -72,11 +67,11 @@ if not API_KEY:
 # 4. INITIALIZE GEMINI MODELS
 # ==========================================================
 
+
 @st.cache_resource
 def get_embedding_model(api_key):
     return GoogleGenerativeAIEmbeddings(
-        model="models/gemini-embedding-001",
-        google_api_key=api_key
+        model="models/gemini-embedding-001", google_api_key=api_key
     )
 
 
@@ -92,6 +87,7 @@ chat_client = get_chat_client(API_KEY)
 # ==========================================================
 # 5. HELPER FUNCTIONS
 # ==========================================================
+
 
 def retry_api_call(api_function, max_retries=3):
     """
@@ -125,10 +121,7 @@ def retry_api_call(api_function, max_retries=3):
 
             error_message = str(e).upper()
 
-            is_temporary = any(
-                error in error_message
-                for error in temporary_errors
-            )
+            is_temporary = any(error in error_message for error in temporary_errors)
 
             if not is_temporary or attempt == max_retries:
                 raise
@@ -151,27 +144,19 @@ def calculate_file_signature(files):
 
     for file in files:
 
-        file_hash = hashlib.sha256(
-            file.getvalue()
-        ).hexdigest()
+        file_hash = hashlib.sha256(file.getvalue()).hexdigest()
 
-        file_details.append(
-            f"{file.name}:{file_hash}"
-        )
+        file_details.append(f"{file.name}:{file_hash}")
 
     combined = "|".join(file_details)
 
-    return hashlib.sha256(
-        combined.encode("utf-8")
-    ).hexdigest()
+    return hashlib.sha256(combined.encode("utf-8")).hexdigest()
 
 
 def extract_pdf_text(file):
     """Extract text from a PDF file."""
 
-    pdf_reader = PyPDF2.PdfReader(
-        io.BytesIO(file.getvalue())
-    )
+    pdf_reader = PyPDF2.PdfReader(io.BytesIO(file.getvalue()))
 
     extracted_text = ""
 
@@ -185,28 +170,12 @@ def extract_pdf_text(file):
     return extracted_text, len(pdf_reader.pages)
 
 
-def split_text(text, source_name):
-    """Split PDF text into smaller chunks."""
-
-    splitter = RecursiveCharacterTextSplitter(
-        chunk_size=1000,
-        chunk_overlap=150
-    )
-
-    text_chunks = splitter.split_text(text)
-
-    return [
-        {
-            "text": chunk,
-            "source": source_name
-        }
-        for chunk in text_chunks
-    ]
 
 
 # ==========================================================
 # 6. GEMINI TEXT GENERATION
 # ==========================================================
+
 
 def generate_text_response(prompt, max_output_tokens=1500):
     """Generate text using Gemini with retry handling."""
@@ -215,19 +184,14 @@ def generate_text_response(prompt, max_output_tokens=1500):
         lambda: chat_client.models.generate_content(
             model=CHAT_MODEL,
             contents=prompt,
-            config={
-                "temperature": 0.2,
-                "max_output_tokens": max_output_tokens
-            }
+            config={"temperature": 0.2, "max_output_tokens": max_output_tokens},
         )
     )
 
     result = response.text
 
     if not result or not result.strip():
-        raise ValueError(
-            "Gemini returned an empty response."
-        )
+        raise ValueError("Gemini returned an empty response.")
 
     return result.strip()
 
@@ -235,6 +199,7 @@ def generate_text_response(prompt, max_output_tokens=1500):
 # ==========================================================
 # 7. AUTOMATIC PDF SUMMARY
 # ==========================================================
+
 
 def generate_pdf_summary(text, filename):
     """
@@ -247,7 +212,7 @@ def generate_pdf_summary(text, filename):
     section_size = 12000
 
     sections = [
-        text[start:start + section_size]
+        text[start : start + section_size]
         for start in range(0, len(text), section_size)
     ]
 
@@ -277,10 +242,7 @@ Instructions:
 SECTION SUMMARY:
 """
 
-        summary = generate_text_response(
-            prompt,
-            max_output_tokens=700
-        )
+        summary = generate_text_response(prompt, max_output_tokens=700)
 
         partial_summaries.append(summary)
 
@@ -292,7 +254,7 @@ SECTION SUMMARY:
 
         for start in range(0, len(partial_summaries), 8):
 
-            batch = partial_summaries[start:start + 8]
+            batch = partial_summaries[start : start + 8]
 
             batch_text = "\n\n".join(batch)
 
@@ -308,12 +270,7 @@ SECTION SUMMARIES:
 Preserve important facts and do not invent information.
 """
 
-            consolidated.append(
-                generate_text_response(
-                    prompt,
-                    max_output_tokens=1000
-                )
-            )
+            consolidated.append(generate_text_response(prompt, max_output_tokens=1000))
 
         partial_summaries = consolidated
 
@@ -340,15 +297,13 @@ Do not introduce facts that are not supported
 by the summary notes.
 """
 
-    return generate_text_response(
-        final_prompt,
-        max_output_tokens=1200
-    )
+    return generate_text_response(final_prompt, max_output_tokens=1200)
 
 
 # ==========================================================
 # 8. AI-GENERATED SUGGESTED QUESTIONS
 # ==========================================================
+
 
 def generate_suggested_questions(text):
     """Generate four relevant questions from a PDF."""
@@ -361,11 +316,9 @@ def generate_suggested_questions(text):
 
         middle = len(text) // 2
 
-        sample = "\n\n".join([
-            text[:10000],
-            text[middle - 5000:middle + 5000],
-            text[-10000:]
-        ])
+        sample = "\n\n".join(
+            [text[:10000], text[middle - 5000 : middle + 5000], text[-10000:]]
+        )
 
     else:
         sample = text
@@ -391,28 +344,19 @@ Return ONLY four questions, one per line.
 Do not add introductions or explanations.
 """
 
-    response = generate_text_response(
-        prompt,
-        max_output_tokens=400
-    )
+    response = generate_text_response(prompt, max_output_tokens=400)
 
     questions = []
 
     for line in response.splitlines():
 
-        cleaned = re.sub(
-            r"^\s*(?:[-*•]|\d+[.)])\s*",
-            "",
-            line
-        ).strip()
+        cleaned = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s*", "", line).strip()
 
-        cleaned = cleaned.strip('"\'` ')
+        cleaned = cleaned.strip("\"'` ")
 
         if cleaned and "?" in cleaned:
 
-            question = cleaned[
-                :cleaned.find("?") + 1
-            ].strip()
+            question = cleaned[: cleaned.find("?") + 1].strip()
 
             if question and question not in questions:
                 questions.append(question)
@@ -431,6 +375,7 @@ Do not add introductions or explanations.
 # 9. GENERATE DOCUMENT EMBEDDINGS
 # ==========================================================
 
+
 def generate_embeddings(chunks):
     """Generate document embeddings in batches with retry handling."""
 
@@ -438,48 +383,31 @@ def generate_embeddings(chunks):
 
     batch_size = 32
 
-    total_batches = (
-        len(chunks) + batch_size - 1
-    ) // batch_size
+    total_batches = (len(chunks) + batch_size - 1) // batch_size
 
     for start in range(0, len(chunks), batch_size):
 
-        batch = chunks[start:start + batch_size]
+        batch = chunks[start : start + batch_size]
 
-        batch_texts = [
-            chunk["text"] for chunk in batch
-        ]
+        batch_texts = [chunk["text"] for chunk in batch]
 
         batch_number = start // batch_size + 1
 
-        print(
-            f"Generating embeddings: "
-            f"Batch {batch_number}/{total_batches}"
-        )
+        print(f"Generating embeddings: " f"Batch {batch_number}/{total_batches}")
 
-        vectors = retry_api_call(
-            lambda: embedding_model.embed_documents(
-                batch_texts
-            )
-        )
+        vectors = retry_api_call(lambda: embedding_model.embed_documents(batch_texts))
 
         all_vectors.extend(vectors)
 
-    return np.asarray(
-        all_vectors,
-        dtype=np.float32
-    )
+    return np.asarray(all_vectors, dtype=np.float32)
 
 
 # ==========================================================
 # 10. RETRIEVE RELEVANT CHUNKS
 # ==========================================================
 
-def retrieve_relevant_chunks(
-    question,
-    previous_messages,
-    top_k=5
-):
+
+def retrieve_relevant_chunks(question, previous_messages, top_k=5):
     """Retrieve relevant PDF chunks using cosine similarity."""
 
     recent_questions = [
@@ -488,17 +416,11 @@ def retrieve_relevant_chunks(
         if message["role"] == "user"
     ]
 
-    retrieval_query = "\n".join(
-        recent_questions + [question]
-    )
+    retrieval_query = "\n".join(recent_questions + [question])
 
     question_vector = np.asarray(
-        retry_api_call(
-            lambda: embedding_model.embed_query(
-                retrieval_query
-            )
-        ),
-        dtype=np.float32
+        retry_api_call(lambda: embedding_model.embed_query(retrieval_query)),
+        dtype=np.float32,
     )
 
     document_vectors = st.session_state.embeddings
@@ -506,32 +428,20 @@ def retrieve_relevant_chunks(
     question_norm = np.linalg.norm(question_vector)
 
     if question_norm == 0:
-        raise ValueError(
-            "Could not generate a valid question embedding."
-        )
+        raise ValueError("Could not generate a valid question embedding.")
 
-    document_norms = np.linalg.norm(
-        document_vectors,
-        axis=1
-    )
+    document_norms = np.linalg.norm(document_vectors, axis=1)
 
-    similarities = np.dot(
-        document_vectors,
-        question_vector
-    ) / (
+    similarities = np.dot(document_vectors, question_vector) / (
         document_norms * question_norm + 1e-10
     )
 
-    top_indices = np.argsort(
-        similarities
-    )[-top_k:][::-1]
+    top_indices = np.argsort(similarities)[-top_k:][::-1]
 
     results = []
 
     for index in top_indices:
-        results.append(
-            st.session_state.chunks[index]
-        )
+        results.append(st.session_state.chunks[index])
 
     return results
 
@@ -539,6 +449,7 @@ def retrieve_relevant_chunks(
 # ==========================================================
 # 11. CONVERSATION HISTORY
 # ==========================================================
+
 
 def build_conversation_history(messages):
     """Format recent chat history for Gemini."""
@@ -552,15 +463,9 @@ def build_conversation_history(messages):
 
     for message in recent_messages:
 
-        role = (
-            "User"
-            if message["role"] == "user"
-            else "Assistant"
-        )
+        role = "User" if message["role"] == "user" else "Assistant"
 
-        history.append(
-            f"{role}: {message['content']}"
-        )
+        history.append(f"{role}: {message['content']}")
 
     return "\n".join(history)
 
@@ -569,34 +474,24 @@ def build_conversation_history(messages):
 # 12. GENERATE ANSWERS
 # ==========================================================
 
-def generate_answer(
-    question,
-    relevant_chunks,
-    previous_messages
-):
+
+def generate_answer(question, relevant_chunks, previous_messages):
     """Generate an answer using PDF context and chat history."""
 
     context_parts = []
 
-    for index, chunk in enumerate(
-        relevant_chunks,
-        start=1
-    ):
+    for index, chunk in enumerate(relevant_chunks, start=1):
 
-        context_parts.append(
-            f"""
+        context_parts.append(f"""
 SOURCE {index}: {chunk['source']}
 
 CONTENT:
 {chunk['text']}
-"""
-        )
+""")
 
     context = "\n\n".join(context_parts)
 
-    history = build_conversation_history(
-        previous_messages
-    )
+    history = build_conversation_history(previous_messages)
 
     prompt = f"""
 You are an intelligent PDF assistant.
@@ -627,10 +522,7 @@ INSTRUCTIONS:
 ANSWER:
 """
 
-    return generate_text_response(
-        prompt,
-        max_output_tokens=1024
-    )
+    return generate_text_response(prompt, max_output_tokens=1024)
 
 
 # ==========================================================
@@ -640,22 +532,16 @@ ANSWER:
 st.sidebar.title("📁 Document Manager")
 
 uploaded_files = st.sidebar.file_uploader(
-    "Upload PDF documents",
-    type=["pdf"],
-    accept_multiple_files=True
+    "Upload PDF documents", type=["pdf"], accept_multiple_files=True
 )
 
 current_signature = None
 
 if uploaded_files:
 
-    current_signature = calculate_file_signature(
-        uploaded_files
-    )
+    current_signature = calculate_file_signature(uploaded_files)
 
-    st.sidebar.write(
-        f"**Selected PDFs:** {len(uploaded_files)}"
-    )
+    st.sidebar.write(f"**Selected PDFs:** {len(uploaded_files)}")
 
     for file in uploaded_files:
         st.sidebar.write(f"📄 {file.name}")
@@ -667,10 +553,7 @@ if uploaded_files:
             "Process them before asking questions."
         )
 
-    if st.sidebar.button(
-        "⚙️ Process PDFs",
-        use_container_width=True
-    ):
+    if st.sidebar.button("⚙️ Process PDFs", use_container_width=True):
 
         all_chunks = []
         processed_files = []
@@ -685,19 +568,13 @@ if uploaded_files:
 
             for file_index, file in enumerate(uploaded_files):
 
-                with st.spinner(
-                    f"Processing {file.name}..."
-                ):
+                with st.spinner(f"Processing {file.name}..."):
 
                     # STEP 1: Extract PDF text.
 
-                    current_stage = (
-                        f"Extracting text from {file.name}"
-                    )
+                    current_stage = f"Extracting text from {file.name}"
 
-                    extracted_text, page_count = extract_pdf_text(
-                        file
-                    )
+                    extracted_text, page_count = extract_pdf_text(file)
 
                     if not extracted_text.strip():
 
@@ -706,43 +583,28 @@ if uploaded_files:
                             "It may be a scanned PDF."
                         )
 
-                        progress.progress(
-                            (file_index + 1) / len(uploaded_files)
-                        )
+                        progress.progress((file_index + 1) / len(uploaded_files))
 
                         continue
 
                     # STEP 2: Split text into chunks.
 
-                    current_stage = (
-                        f"Splitting text from {file.name}"
-                    )
+                    current_stage = f"Splitting text from {file.name}"
 
-                    file_chunks = split_text(
-                        extracted_text,
-                        file.name
-                    )
+                    file_chunks = split_text(extracted_text, file.name)
 
                     all_chunks.extend(file_chunks)
 
                     # STEP 3: Generate automatic summary (optional).
 
-                    current_stage = (
-                        f"Generating summary for {file.name}"
-                    )
+                    current_stage = f"Generating summary for {file.name}"
 
                     try:
-                        summary = generate_pdf_summary(
-                            extracted_text,
-                            file.name
-                        )
+                        summary = generate_pdf_summary(extracted_text, file.name)
 
                     except Exception as e:
 
-                        print(
-                            f"Summary generation failed "
-                            f"for {file.name}: {e}"
-                        )
+                        print(f"Summary generation failed " f"for {file.name}: {e}")
 
                         summary = (
                             "Automatic summary is temporarily "
@@ -752,22 +614,16 @@ if uploaded_files:
                             "about this document."
                         )
 
-                    document_summaries.append({
-                        "name": file.name,
-                        "summary": summary
-                    })
+                    document_summaries.append({"name": file.name, "summary": summary})
 
                     # STEP 4: Generate suggested questions (optional).
 
                     current_stage = (
-                        f"Generating suggested questions "
-                        f"for {file.name}"
+                        f"Generating suggested questions " f"for {file.name}"
                     )
 
                     try:
-                        questions = generate_suggested_questions(
-                            extracted_text
-                        )
+                        questions = generate_suggested_questions(extracted_text)
 
                     except Exception as e:
 
@@ -778,35 +634,30 @@ if uploaded_files:
 
                         questions = []
 
-                    suggested_questions.extend([
+                    suggested_questions.extend(
+                        [
+                            {"source": file.name, "question": question}
+                            for question in questions
+                        ]
+                    )
+
+                    processed_files.append(
                         {
-                            "source": file.name,
-                            "question": question
+                            "name": file.name,
+                            "pages": page_count,
+                            "chunks": len(file_chunks),
                         }
-                        for question in questions
-                    ])
+                    )
 
-                    processed_files.append({
-                        "name": file.name,
-                        "pages": page_count,
-                        "chunks": len(file_chunks)
-                    })
-
-                progress.progress(
-                    (file_index + 1) / len(uploaded_files)
-                )
+                progress.progress((file_index + 1) / len(uploaded_files))
 
             # STEP 5: Generate embeddings.
 
             current_stage = "Generating document embeddings"
 
-            with st.spinner(
-                "Generating embeddings for all documents..."
-            ):
+            with st.spinner("Generating embeddings for all documents..."):
 
-                vectors = generate_embeddings(
-                    all_chunks
-                )
+                vectors = generate_embeddings(all_chunks)
 
             # Save results only after successful processing.
 
@@ -822,26 +673,17 @@ if uploaded_files:
             st.session_state.messages = []
             st.session_state.selected_question = None
 
-            st.sidebar.success(
-                "All readable PDFs processed successfully!"
-            )
+            st.sidebar.success("All readable PDFs processed successfully!")
 
             st.rerun()
 
         except Exception as e:
 
-            st.sidebar.error(
-                f"PDF processing failed during: {current_stage}"
-            )
+            st.sidebar.error(f"PDF processing failed during: {current_stage}")
 
-            st.sidebar.error(
-                f"Error details: {str(e)}"
-            )
+            st.sidebar.error(f"Error details: {str(e)}")
 
-            if any(
-                error in str(e).upper()
-                for error in ["503", "UNAVAILABLE"]
-            ):
+            if any(error in str(e).upper() for error in ["503", "UNAVAILABLE"]):
 
                 st.sidebar.info(
                     "Gemini is temporarily unavailable. "
@@ -849,8 +691,7 @@ if uploaded_files:
                 )
 
             elif any(
-                error in str(e).upper()
-                for error in ["429", "RESOURCE_EXHAUSTED"]
+                error in str(e).upper() for error in ["429", "RESOURCE_EXHAUSTED"]
             ):
 
                 st.sidebar.info(
@@ -882,10 +723,7 @@ if documents_ready:
 
     for document in st.session_state.document_summaries:
 
-        with st.expander(
-            f"📄 {document['name']}",
-            expanded=True
-        ):
+        with st.expander(f"📄 {document['name']}", expanded=True):
 
             st.markdown(document["summary"])
 
@@ -893,22 +731,14 @@ if documents_ready:
 
     st.subheader("💡 Suggested Questions")
 
-    st.caption(
-        "Select a question to explore your uploaded documents."
-    )
+    st.caption("Select a question to explore your uploaded documents.")
 
-    for index, item in enumerate(
-        st.session_state.suggested_questions
-    ):
+    for index, item in enumerate(st.session_state.suggested_questions):
 
-        button_label = (
-            f"{item['question']}  ·  {item['source']}"
-        )
+        button_label = f"{item['question']}  ·  {item['source']}"
 
         if st.button(
-            button_label,
-            key=f"suggested_question_{index}",
-            use_container_width=True
+            button_label, key=f"suggested_question_{index}", use_container_width=True
         ):
 
             st.session_state.selected_question = item["question"]
@@ -924,10 +754,7 @@ if documents_ready:
                 f" | Chunks: {file['chunks']}"
             )
 
-    st.caption(
-        f"Total searchable chunks: "
-        f"{len(st.session_state.chunks)}"
-    )
+    st.caption(f"Total searchable chunks: " f"{len(st.session_state.chunks)}")
 
 elif uploaded_files:
 
@@ -938,10 +765,7 @@ elif uploaded_files:
 
 else:
 
-    st.info(
-        "Upload one or more PDF documents from the sidebar "
-        "to get started."
-    )
+    st.info("Upload one or more PDF documents from the sidebar " "to get started.")
 
 
 # ==========================================================
@@ -957,10 +781,7 @@ with header_col:
 
 with button_col:
 
-    if st.button(
-        "🗑️ Clear Chat",
-        use_container_width=True
-    ):
+    if st.button("🗑️ Clear Chat", use_container_width=True):
 
         st.session_state.messages = []
         st.rerun()
@@ -983,9 +804,7 @@ for message in st.session_state.messages:
 
 if documents_ready:
 
-    typed_question = st.chat_input(
-        "Ask a question or continue the conversation..."
-    )
+    typed_question = st.chat_input("Ask a question or continue the conversation...")
 
     selected_question = st.session_state.selected_question
 
@@ -997,39 +816,23 @@ if documents_ready:
 
         # Preserve previous conversation.
 
-        previous_messages = list(
-            st.session_state.messages
-        )
+        previous_messages = list(st.session_state.messages)
 
         # Store user message.
 
-        st.session_state.messages.append({
-            "role": "user",
-            "content": question
-        })
+        st.session_state.messages.append({"role": "user", "content": question})
 
         try:
 
-            with st.spinner(
-                "Searching your PDFs and generating an answer..."
-            ):
+            with st.spinner("Searching your PDFs and generating an answer..."):
 
                 relevant_chunks = retrieve_relevant_chunks(
-                    question,
-                    previous_messages,
-                    top_k=5
+                    question, previous_messages, top_k=5
                 )
 
-                answer = generate_answer(
-                    question,
-                    relevant_chunks,
-                    previous_messages
-                )
+                answer = generate_answer(question, relevant_chunks, previous_messages)
 
-            st.session_state.messages.append({
-                "role": "assistant",
-                "content": answer
-            })
+            st.session_state.messages.append({"role": "assistant", "content": answer})
 
         except Exception as e:
 
@@ -1038,19 +841,15 @@ if documents_ready:
                 f"generating the answer: {str(e)}"
             )
 
-            st.session_state.messages.append({
-                "role": "assistant",
-                "content": error_message
-            })
+            st.session_state.messages.append(
+                {"role": "assistant", "content": error_message}
+            )
 
         st.rerun()
 
 else:
 
-    st.chat_input(
-        "Process your PDFs to start chatting...",
-        disabled=True
-    )
+    st.chat_input("Process your PDFs to start chatting...", disabled=True)
 
 
 # ==========================================================
@@ -1061,8 +860,7 @@ st.sidebar.divider()
 
 st.sidebar.subheader("About This Application")
 
-st.sidebar.markdown(
-    """
+st.sidebar.markdown("""
     **DocuMind** uses Retrieval-Augmented Generation
     (RAG) to answer questions from your documents.
 
@@ -1083,5 +881,4 @@ st.sidebar.markdown(
     - Context-aware follow-up questions
     - Semantic search using embeddings
     - Automatic retry handling for temporary API errors
-    """
-)
+    """)
